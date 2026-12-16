@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ふくろ - 端末間でURLとファイルを受け渡し</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #f3f4f1;
+        --surface: #ffffff;
+        --ink: #1b2430;
+        --sub: #5d6a75;
+        --line: #d9ddd6;
+        --accent: #0e7c66;
+        --accent-ink: #ffffff;
+        --danger: #b3261e;
+        --rail: #c9cfc6;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #12171a;
+          --surface: #1a2125;
+          --ink: #e6ebe8;
+          --sub: #93a0a8;
+          --line: #2b353b;
+          --accent: #4cc9a8;
+          --accent-ink: #0c1a16;
+          --danger: #ff8a80;
+          --rail: #34414a;
+          color-scheme: dark;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font-family:
+          "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic UI", "Meiryo",
+          sans-serif;
+        line-height: 1.65;
+        -webkit-text-size-adjust: 100%;
+      }
+      .wrap {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 24px 16px 80px;
+      }
+      header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      h1 {
+        font-size: 34px;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        margin: 0;
+      }
+      h1 small {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--sub);
+        letter-spacing: 0;
+        margin-left: 10px;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      .btn {
+        border: 1px solid var(--line);
+        background: var(--surface);
+        border-radius: 8px;
+        padding: 7px 14px;
+        font-weight: 500;
+        min-height: 36px;
+      }
+      .btn:hover {
+        border-color: var(--accent);
+      }
+      .btn.primary {
+        background: var(--accent);
+        color: var(--accent-ink);
+        border-color: var(--accent);
+        font-weight: 700;
+      }
+      .btn.danger {
+        color: var(--danger);
+      }
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      :focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      /* composer */
+      .composer {
+        background: var(--surface);
+        border: 2px dashed var(--line);
+        border-radius: 14px;
+        padding: 14px;
+        transition:
+          border-color 0.15s,
+          background 0.15s;
+      }
+      .composer.over {
+        border-color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+      }
+      .composer textarea {
+        width: 100%;
+        min-height: 92px;
+        resize: vertical;
+        border: 0;
+        background: transparent;
+        padding: 4px;
+        outline: none;
+        font-size: 16px;
+      }
+      .staged {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 4px 0 10px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 3px 6px 3px 12px;
+        font-size: 14px;
+        max-width: 100%;
+      }
+      .chip span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 240px;
+      }
+      .chip button {
+        border: 0;
+        background: transparent;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        color: var(--sub);
+      }
+      .chip button:hover {
+        background: var(--line);
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .bar .hint {
+        color: var(--sub);
+        font-size: 13px;
+        flex: 1 1 180px;
+      }
+
+      /* status */
+      .status {
+        min-height: 24px;
+        margin: 14px 2px 6px;
+        font-size: 14px;
+        color: var(--sub);
+      }
+      .status.err {
+        color: var(--danger);
+      }
+
+      /* timeline */
+      .list {
+        position: relative;
+        margin: 0;
+        padding: 0 0 0 22px;
+        list-style: none;
+      }
+      .list::before {
+        content: "";
+        position: absolute;
+        left: 6px;
+        top: 8px;
+        bottom: 8px;
+        width: 2px;
+        background: var(--rail);
+        border-radius: 2px;
+      }
+      .item {
+        position: relative;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+      }
+      .item::before {
+        content: "";
+        position: absolute;
+        left: -22px;
+        top: 18px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--bg);
+        border: 3px solid var(--accent);
+      }
+      .item.file::before {
+        border-radius: 3px;
+        border-color: var(--ink);
+      }
+      .meta {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12.5px;
+        color: var(--sub);
+        margin-bottom: 4px;
+      }
+      .body {
+        white-space: pre-wrap;
+        word-break: break-word;
+        font-size: 16px;
+      }
+      .body a {
+        color: var(--accent);
+        text-underline-offset: 3px;
+      }
+      .fname {
+        font-weight: 700;
+        word-break: break-all;
+      }
+      .thumb {
+        display: block;
+        max-width: 100%;
+        max-height: 260px;
+        border-radius: 8px;
+        margin: 8px 0 2px;
+        border: 1px solid var(--line);
+      }
+      .acts {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+      .acts .btn {
+        padding: 4px 12px;
+        min-height: 32px;
+        font-size: 14px;
+      }
+      .empty {
+        color: var(--sub);
+        padding: 24px 4px;
+      }
+
+      /* dialog */
+      dialog {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--surface);
+        color: var(--ink);
+        width: min(520px, calc(100% - 24px));
+        padding: 20px;
+      }
+      dialog::backdrop {
+        background: rgba(0, 0, 0, 0.45);
+      }
+      dialog h2 {
+        margin: 0 0 12px;
+        font-size: 20px;
+      }
+      dialog label {
+        display: block;
+        font-weight: 700;
+        font-size: 14px;
+        margin: 14px 0 4px;
+      }
+      dialog input {
+        width: 100%;
+        border: 1px solid var(--line);
+        background: var(--bg);
+        border-radius: 8px;
+        padding: 9px 10px;
+        font-size: 16px;
+      }
+      dialog p {
+        font-size: 13px;
+        color: var(--sub);
+        margin: 6px 0 0;
+      }
+      dialog .row {
+        display: flex;
+        gap: 10px;
+        justify-content: flex-end;
+        margin-top: 18px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>ふくろ<small>URL・テキスト・ファイルを端末間で受け渡し</small></h1>
+        <div style="display: flex; gap: 8px">
+          <button class="btn" id="refresh" type="button">更新</button>
+          <button class="btn" id="openSettings" type="button">設定</button>
+        </div>
+      </header>
+
+      <section class="composer" id="composer">
+        <textarea
+          id="text"
+          placeholder="URLやテキストを貼り付け。ファイルはここにドロップ、または貼り付け"
+          aria-label="送るテキスト"
+        ></textarea>
+        <div class="staged" id="staged"></div>
+        <div class="bar">
+          <button class="btn" id="pick" type="button">ファイルを選ぶ</button>
+          <input type="file" id="file" multiple hidden />
+          <span class="hint">1ファイル50MBまで</span>
+          <button class="btn primary" id="send" type="button">保存</button>
+        </div>
+      </section>
+
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+      <ul class="list" id="list"></ul>
+    </div>
+
+    <dialog id="dlg">
+      <h2>接続設定</h2>
+      <p>
+        この設定はこの端末のブラウザにだけ保存されます。端末ごとに1回入力してください。
+      </p>
+      <label for="repo">データ用リポジトリ(owner/name)</label>
+      <input
+        id="repo"
+        placeholder="例: yourname/fukuro-data"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <label for="token">アクセストークン</label>
+      <input
+        id="token"
+        type="password"
+        placeholder="github_pat_..."
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <p>
+        そのリポジトリだけに Contents の Read and write を許可した Fine-grained
+        トークンを使ってください。
+      </p>
+      <div class="row">
+        <button class="btn" id="cancelSettings" type="button">閉じる</button>
+        <button class="btn primary" id="saveSettings" type="button">
+          保存して接続
+        </button>
+      </div>
+    </dialog>
+
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const MAX_SIZE = 50 * 1024 * 1024;
+      let staged = [];
+      const metaCache = new Map(); // ファイル名+sha -> メタ情報
+
+      /* ---------- 設定 ---------- */
+      const cfg = {
+        get() {
+          try {
+            return JSON.parse(localStorage.getItem("fukuro-cfg") || "{}");
+          } catch {
+            return {};
+          }
+        },
+        set(v) {
+          try {
+            localStorage.setItem("fukuro-cfg", JSON.stringify(v));
+          } catch {}
+        },
+      };
+      const ready = () => {
+        const c = cfg.get();
+        return !!(c.repo && c.token);
+      };
+
+      /* ---------- GitHub API ---------- */
+      async function gh(path, opts = {}) {
+        const c = cfg.get();
+        return fetch(
+          `https://api.github.com/repos/${c.repo}/contents/${path}`,
+          {
+            ...opts,
+            cache: "no-store",
+            headers: {
+              Authorization: `Bearer ${c.token}`,
+              "X-GitHub-Api-Version": "2022-11-28",
+              ...(opts.headers || {}),
+            },
+          },
+        );
+      }
+      async function apiError(r) {
+        let m = "";
+        try {
+          m = (await r.json()).message || "";
+        } catch {}
+        if (r.status === 401)
+          return "トークンが無効です。設定を確認してください。";
+        if (r.status === 403 || r.status === 404)
+          return `リポジトリにアクセスできません(${r.status})。リポジトリ名とトークンの権限を確認してください。`;
+        return `エラー ${r.status}: ${m}`;
+      }
+      const RAW = { Accept: "application/vnd.github.raw+json" };
+
+      function blobToB64(blob) {
+        return new Promise((res, rej) => {
+          const fr = new FileReader();
+          fr.onload = () => res(String(fr.result).split(",")[1] || "");
+          fr.onerror = () => rej(fr.error);
+          fr.readAsDataURL(blob);
+        });
+      }
+      async function putFile(path, blob, message) {
+        const content = await blobToB64(blob);
+        const r = await gh(path, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message, content }),
+        });
+        if (!r.ok) throw new Error(await apiError(r));
+      }
+      async function deleteFile(path, sha) {
+        if (!sha) {
+          const m = await gh(path);
+          if (m.status === 404) return;
+          if (!m.ok) throw new Error(await apiError(m));
+          sha = (await m.json()).sha;
+        }
+        const r = await gh(path, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: "delete", sha }),
+        });
+        if (!r.ok && r.status !== 404) throw new Error(await apiError(r));
+      }
+
+      /* ---------- 表示 ---------- */
+      function setStatus(msg, err) {
+        const s = $("#status");
+        s.textContent = msg || "";
+        s.classList.toggle("err", !!err);
+      }
+      const fmtSize = (n) =>
+        n < 1024
+          ? n + " B"
+          : n < 1048576
+            ? (n / 1024).toFixed(1) + " KB"
+            : (n / 1048576).toFixed(1) + " MB";
+      const fmtTime = (t) =>
+        new Date(t).toLocaleString("ja-JP", {
+          month: "numeric",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+      const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
+
+      function linkify(el, text) {
+        text.split(URL_RE).forEach((part) => {
+          if (/^https?:\/\//.test(part)) {
+            const a = document.createElement("a");
+            a.href = part;
+            a.textContent = part;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            el.appendChild(a);
+          } else el.appendChild(document.createTextNode(part));
+        });
+      }
+      async function copyText(text) {
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          const t = document.createElement("textarea");
+          t.value = text;
+          t.style.position = "fixed";
+          t.style.opacity = "0";
+          document.body.appendChild(t);
+          t.select();
+          document.execCommand("copy");
+          t.remove();
+        }
+        setStatus("コピーしました");
+        setTimeout(() => {
+          if ($("#status").textContent === "コピーしました") setStatus("");
+        }, 1800);
+      }
+      function button(label, cls, fn) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn " + (cls || "");
+        b.textContent = label;
+        b.addEventListener("click", fn);
+        return b;
+      }
+      async function fetchBlob(path) {
+        const r = await gh(path, { headers: RAW });
+        if (!r.ok) throw new Error(await apiError(r));
+        return r.blob();
+      }
+      async function downloadItem(it, btn) {
+        const old = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "取得中…";
+        try {
+          const blob = await fetchBlob(it.path);
+          const url = URL.createObjectURL(
+            new Blob([blob], { type: it.mime || "application/octet-stream" }),
+          );
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = it.name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+        } catch (e) {
+          setStatus(e.message, true);
+        }
+        btn.disabled = false;
+        btn.textContent = old;
+      }
+      async function removeItem(it) {
+        if (!confirm("この項目を削除しますか?")) return;
+        try {
+          setStatus("削除中…");
+          if (it.type === "file") await deleteFile(it.path);
+          await deleteFile("items/" + it._name, it._sha);
+          metaCache.delete(it._name);
+          await load();
+        } catch (e) {
+          setStatus(e.message, true);
+        }
+      }
+
+      function render(items) {
+        const ul = $("#list");
+        ul.textContent = "";
+        if (!items.length) {
+          const li = document.createElement("li");
+          li.className = "empty";
+          li.style.listStyle = "none";
+          li.textContent =
+            "まだ何もありません。上の欄に貼り付けるかファイルを入れて「保存」を押してください。";
+          ul.appendChild(li);
+          return;
+        }
+        for (const it of items) {
+          const li = document.createElement("li");
+          li.className = "item " + it.type;
+          const meta = document.createElement("div");
+          meta.className = "meta";
+          const t = document.createElement("span");
+          t.textContent = fmtTime(it.created);
+          meta.appendChild(t);
+          if (it.type === "file") {
+            const s = document.createElement("span");
+            s.textContent = fmtSize(it.size);
+            meta.appendChild(s);
+          }
+          li.appendChild(meta);
+
+          const body = document.createElement("div");
+          const acts = document.createElement("div");
+          acts.className = "acts";
+
+          if (it.type === "text") {
+            body.className = "body";
+            linkify(body, it.text);
+            acts.appendChild(button("コピー", "", () => copyText(it.text)));
+            const m = it.text.trim().match(/^https?:\/\/\S+$/);
+            if (m)
+              acts.appendChild(
+                button("開く", "", () =>
+                  window.open(m[0], "_blank", "noopener"),
+                ),
+              );
+          } else {
+            body.className = "fname";
+            body.textContent = it.name;
+            acts.appendChild(
+              button("ダウンロード", "primary", (ev) =>
+                downloadItem(it, ev.currentTarget),
+              ),
+            );
+            if (/^image\//.test(it.mime || "") && it.size <= 2 * 1024 * 1024) {
+              const img = document.createElement("img");
+              img.className = "thumb";
+              img.alt = it.name;
+              img.hidden = true;
+              fetchBlob(it.path)
+                .then((b) => {
+                  img.src = URL.createObjectURL(b);
+                  img.hidden = false;
+                })
+                .catch(() => {});
+              li.appendChild(body);
+              li.appendChild(img);
+              li.appendChild(acts);
+              acts.appendChild(button("削除", "danger", () => removeItem(it)));
+              ul.appendChild(li);
+              continue;
+            }
+          }
+          acts.appendChild(button("削除", "danger", () => removeItem(it)));
+          li.appendChild(body);
+          li.appendChild(acts);
+          ul.appendChild(li);
+        }
+      }
+
+      /* ---------- 読み込み ---------- */
+      let loading = false;
+      async function load(quiet) {
+        if (!ready()) {
+          setStatus(
+            "右上の「設定」からリポジトリとトークンを入力してください。",
+            true,
+          );
+          return;
+        }
+        if (loading) return;
+        loading = true;
+        if (!quiet) setStatus("読み込み中…");
+        try {
+          const r = await gh("items");
+          let files = [];
+          if (r.status === 404) {
+            // リポジトリ自体が無い場合と、itemsフォルダがまだ無い場合を区別
+            const c = cfg.get();
+            const repo = await fetch(`https://api.github.com/repos/${c.repo}`, {
+              headers: { Authorization: `Bearer ${c.token}` },
+            });
+            if (!repo.ok) throw new Error(await apiError(repo));
+          } else if (!r.ok) throw new Error(await apiError(r));
+          else files = (await r.json()).filter((f) => f.name.endsWith(".json"));
+          files.sort((a, b) => b.name.localeCompare(a.name));
+          files = files.slice(0, 60);
+          const items = await Promise.all(
+            files.map(async (f) => {
+              const key = f.name + ":" + f.sha;
+              if (metaCache.has(key)) return metaCache.get(key);
+              const rr = await gh("items/" + f.name, { headers: RAW });
+              if (!rr.ok) return null;
+              const j = await rr.json();
+              j._name = f.name;
+              j._sha = f.sha;
+              metaCache.set(key, j);
+              return j;
+            }),
+          );
+          render(items.filter(Boolean));
+          setStatus("");
+        } catch (e) {
+          setStatus(e.message, true);
+        }
+        loading = false;
+      }
+
+      /* ---------- 保存 ---------- */
+      function newId() {
+        return (
+          Date.now().toString().padStart(14, "0") +
+          "-" +
+          Math.random().toString(36).slice(2, 7)
+        );
+      }
+
+      async function save() {
+        if (!ready()) {
+          $("#dlg").showModal();
+          return;
+        }
+        const text = $("#text").value.trim();
+        if (!text && !staged.length) {
+          setStatus("テキストかファイルを入れてください。", true);
+          return;
+        }
+        const btn = $("#send");
+        btn.disabled = true;
+        try {
+          if (text) {
+            setStatus("テキストを保存中…");
+            const id = newId();
+            const meta = { type: "text", text, created: Date.now() };
+            await putFile(
+              `items/${id}.json`,
+              new Blob([JSON.stringify(meta)]),
+              "add text",
+            );
+          }
+          for (let i = 0; i < staged.length; i++) {
+            const f = staged[i];
+            setStatus(
+              `ファイルを送信中… (${i + 1}/${staged.length}) ${f.name}`,
+            );
+            const id = newId();
+            const path = `blobs/${id}`;
+            await putFile(path, f, "add file");
+            const meta = {
+              type: "file",
+              name: f.name || "file",
+              size: f.size,
+              mime: f.type,
+              path,
+              created: Date.now(),
+            };
+            try {
+              await putFile(
+                `items/${id}.json`,
+                new Blob([JSON.stringify(meta)]),
+                "add file meta",
+              );
+            } catch (e) {
+              await deleteFile(path).catch(() => {});
+              throw e;
+            }
+          }
+          $("#text").value = "";
+          staged = [];
+          renderStaged();
+          await load();
+        } catch (e) {
+          setStatus(e.message, true);
+        }
+        btn.disabled = false;
+      }
+
+      /* ---------- 添付 ---------- */
+      function addFiles(list) {
+        for (const f of list) {
+          if (f.size > MAX_SIZE) {
+            setStatus(`${f.name} は50MBを超えているため追加できません。`, true);
+            continue;
+          }
+          if (f.size === 0) continue;
+          staged.push(f);
+        }
+        renderStaged();
+      }
+      function renderStaged() {
+        const box = $("#staged");
+        box.textContent = "";
+        staged.forEach((f, i) => {
+          const c = document.createElement("div");
+          c.className = "chip";
+          const n = document.createElement("span");
+          n.textContent = `${f.name || "貼り付けた画像"} (${fmtSize(f.size)})`;
+          const x = document.createElement("button");
+          x.type = "button";
+          x.textContent = "×";
+          x.setAttribute("aria-label", "取り消し");
+          x.addEventListener("click", () => {
+            staged.splice(i, 1);
+            renderStaged();
+          });
+          c.append(n, x);
+          box.appendChild(c);
+        });
+      }
+
+      /* ---------- イベント ---------- */
+      $("#send").addEventListener("click", save);
+      $("#refresh").addEventListener("click", () => load());
+      $("#pick").addEventListener("click", () => $("#file").click());
+      $("#file").addEventListener("change", (e) => {
+        addFiles(e.target.files);
+        e.target.value = "";
+      });
+      $("#text").addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") save();
+      });
+
+      const comp = $("#composer");
+      ["dragenter", "dragover"].forEach((ev) =>
+        comp.addEventListener(ev, (e) => {
+          e.preventDefault();
+          comp.classList.add("over");
+        }),
+      );
+      ["dragleave", "drop"].forEach((ev) =>
+        comp.addEventListener(ev, (e) => {
+          e.preventDefault();
+          comp.classList.remove("over");
+        }),
+      );
+      comp.addEventListener("drop", (e) => {
+        if (e.dataTransfer && e.dataTransfer.files.length)
+          addFiles(e.dataTransfer.files);
+      });
+      document.addEventListener("paste", (e) => {
+        const files = e.clipboardData && e.clipboardData.files;
+        if (files && files.length) {
+          e.preventDefault();
+          addFiles(files);
+        }
+      });
+
+      const dlg = $("#dlg");
+      $("#openSettings").addEventListener("click", () => {
+        const c = cfg.get();
+        $("#repo").value = c.repo || "";
+        $("#token").value = c.token || "";
+        dlg.showModal();
+      });
+      $("#cancelSettings").addEventListener("click", () => dlg.close());
+      $("#saveSettings").addEventListener("click", () => {
+        const repo = $("#repo")
+          .value.trim()
+          .replace(/^https?:\/\/github\.com\//, "")
+          .replace(/\.git$/, "")
+          .replace(/\/$/, "");
+        const token = $("#token").value.trim();
+        if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !token) {
+          alert(
+            "リポジトリは owner/name の形式で、トークンと一緒に入力してください。",
+          );
+          return;
+        }
+        cfg.set({ repo, token });
+        metaCache.clear();
+        dlg.close();
+        load();
+      });
+
+      // 画面が見えている間は30秒ごとに自動更新
+      setInterval(() => {
+        if (!document.hidden && ready() && !staged.length) load(true);
+      }, 30000);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && ready()) load(true);
+      });
+
+      if (ready()) load();
+      else {
+        setStatus("右上の「設定」からリポジトリとトークンを入力してください。");
+        render([]);
+      }
+    </script>
+  </body>
+</html>
